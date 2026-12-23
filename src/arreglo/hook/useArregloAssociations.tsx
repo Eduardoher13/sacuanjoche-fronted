@@ -106,7 +106,7 @@ export function useArregloAssociations({
           { idFlor, nombre: flor.nombre, cantidad: associations.flores.cantidad },
         ];
 
-    // Validar cantidad total de flores (3-50)
+    // Validar cantidad total de flores (1-50)
     const error = validateCantidadTotalFlores(newList);
     if (error) {
       return error;

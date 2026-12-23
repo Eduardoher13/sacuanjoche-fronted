@@ -235,7 +235,7 @@ export const validateFechaFutura = (fecha: string | Date): string | null => {
 
 /**
  * Valida la cantidad total de flores en un arreglo
- * - Mínimo: 3 flores
+ * - Mínimo: 1 flor
  * - Máximo: 50 flores
  */
 export const validateCantidadTotalFlores = (
@@ -243,8 +243,8 @@ export const validateCantidadTotalFlores = (
 ): string | null => {
   const totalFlores = flores.reduce((sum, f) => sum + f.cantidad, 0);
   
-  if (totalFlores < 3) {
-    return 'Un arreglo debe tener mínimo 3 flores';
+  if (totalFlores < 1) {
+    return 'Un arreglo debe tener mínimo 1 flor';
   }
   
   if (totalFlores > 50) {

@@ -272,7 +272,7 @@ export function ArregloForm({
       return;
     }
 
-    // Validar cantidad total de flores (3-50)
+    // Validar cantidad total de flores (1-50)
     const errorFlores = validateCantidadTotalFlores(associations.flores.list);
     if (errorFlores) {
       toast.error(errorFlores);
