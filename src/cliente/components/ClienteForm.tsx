@@ -30,7 +30,7 @@ import {
 import { MdSave, MdLocationOn } from 'react-icons/md';
 import { toast } from 'sonner';
 import PhoneInput, { isValidPhoneNumber } from 'react-phone-number-input';
-import { parsePhoneNumber } from 'libphonenumber-js';
+import { parsePhoneNumberFromString } from 'libphonenumber-js';
 import {
   sanitizeName,
   validateName,
@@ -53,8 +53,6 @@ interface ClienteFormProps {
 // Usar la interfaz del componente MapboxAddressSearch
 type MapboxAddressData = MapboxData;
 
-const DEFAULT_NI_PHONE_PREFIX = '+505';
-
 const normalizePhoneForInput = (telefono?: string | null): string | undefined => {
   if (!telefono) return undefined;
   const trimmed = telefono.trim();
@@ -66,8 +64,8 @@ const normalizePhoneForInput = (telefono?: string | null): string | undefined =>
 };
 
 const formatPhoneForBackend = (telefono: string): string | null => {
-  const parsedPhone = parsePhoneNumber(telefono);
-  if (!parsedPhone) return null;
+  const parsedPhone = parsePhoneNumberFromString(telefono);
+  if (!parsedPhone?.nationalNumber) return null;
 
   const nationalNumber = parsedPhone.nationalNumber || '';
   // Regla local: solo Nicaragua (+505) exige exactamente 8 digitos nacionales.
@@ -113,7 +111,7 @@ export function ClienteForm({
       primerApellido: '',
       segundoApellido: '',
       nombreEmpresa: '',
-      telefono: DEFAULT_NI_PHONE_PREFIX,
+      telefono: '',
       direccionTexto: '',
       referencia: '',
       etiquetaDireccion: 'Casa',
@@ -149,7 +147,7 @@ export function ClienteForm({
         primerApellido: cliente.primerApellido,
         segundoApellido: cliente.segundoApellido || '',
         nombreEmpresa: cliente.nombreEmpresa || '',
-        telefono: normalizePhoneForInput(cliente.telefono) || DEFAULT_NI_PHONE_PREFIX,
+        telefono: normalizePhoneForInput(cliente.telefono) || '',
         direccionTexto: '',
         referencia: '',
         etiquetaDireccion: 'Casa',
@@ -162,7 +160,7 @@ export function ClienteForm({
         primerApellido: '',
         segundoApellido: '',
         nombreEmpresa: '',
-        telefono: DEFAULT_NI_PHONE_PREFIX,
+        telefono: '',
         direccionTexto: '',
         referencia: '',
         etiquetaDireccion: 'Casa',
@@ -214,18 +212,18 @@ export function ClienteForm({
       }
     }
 
-    if (!data.telefono) {
-      toast.error('El teléfono es requerido');
-      return;
-    }
+    const parsedPhone = parsePhoneNumberFromString(data.telefono);
+    const hasPhoneNumber = Boolean(parsedPhone?.nationalNumber);
 
-    if (!isValidPhoneNumber(data.telefono)) {
+    if (hasPhoneNumber && !isValidPhoneNumber(data.telefono)) {
       toast.error('El teléfono no es válido para el país seleccionado');
       return;
     }
 
-    const telefonoBackend = formatPhoneForBackend(data.telefono);
-    if (!telefonoBackend) {
+    const telefonoBackend = hasPhoneNumber
+      ? formatPhoneForBackend(data.telefono)
+      : null;
+    if (hasPhoneNumber && !telefonoBackend) {
       toast.error('Si usas +505, el número nacional debe tener 8 dígitos');
       return;
     }
@@ -528,15 +526,15 @@ export function ClienteForm({
                     htmlFor="telefono"
                     className="text-sm font-semibold text-gray-700"
                   >
-                    Teléfono *
+                    Teléfono (Opcional)
                   </Label>
                   <Controller
                     name="telefono"
                     control={control}
                     rules={{
-                      required: 'El teléfono es requerido',
                       validate: (value) =>
-                        !value || isValidPhoneNumber(value)
+                        !parsePhoneNumberFromString(value)?.nationalNumber ||
+                        isValidPhoneNumber(value)
                           ? true
                           : 'El teléfono no es válido para el país seleccionado',
                     }}

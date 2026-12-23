@@ -8,7 +8,12 @@ export const updateCliente = async (
   const payload: UpdateClienteDto = {
     ...clienteData,
     ...(clienteData.telefono !== undefined
-      ? { telefono: clienteData.telefono.replace(/\D/g, '') }
+      ? {
+          telefono:
+            clienteData.telefono === null
+              ? null
+              : clienteData.telefono.replace(/\D/g, ''),
+        }
       : {}),
   };
 

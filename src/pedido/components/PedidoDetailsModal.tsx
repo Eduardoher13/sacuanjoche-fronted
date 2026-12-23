@@ -186,14 +186,12 @@ export function PedidoDetailsModal({
                       Fecha de Entrega Estimada
                     </Label>
                     <p className="text-sm font-medium text-gray-900">
-                      {new Date(pedido.fechaEntregaEstimada).toLocaleString(
+                      {new Date(pedido.fechaEntregaEstimada).toLocaleDateString(
                         'es-ES',
                         {
                           year: 'numeric',
                           month: 'long',
                           day: 'numeric',
-                          hour: '2-digit',
-                          minute: '2-digit',
                         }
                       )}
                     </p>

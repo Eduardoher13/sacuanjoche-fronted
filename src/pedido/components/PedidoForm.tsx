@@ -177,7 +177,7 @@ export function PedidoForm({
   useEffect(() => {
     if (pedido && open) {
       const fechaEntrega = pedido.fechaEntregaEstimada
-        ? new Date(pedido.fechaEntregaEstimada).toISOString().slice(0, 16)
+        ? new Date(pedido.fechaEntregaEstimada).toISOString().slice(0, 10)
         : '';
       const costoEnvio =
         typeof pedido.costoEnvio === 'string'
@@ -356,7 +356,9 @@ export function PedidoForm({
       idCliente: parseInt(data.idCliente),
       idDireccion: 0, // Se asignará después de crear la dirección
       idContactoEntrega: 0, // Se asignará después de crear el contacto
-      fechaEntregaEstimada: new Date(data.fechaEntregaEstimada).toISOString(),
+      fechaEntregaEstimada: new Date(
+        `${data.fechaEntregaEstimada}T00:00:00`,
+      ).toISOString(),
       direccionTxt: data.direccionTexto, // Usar el texto que el usuario escribió, no el del mapa
     };
 
@@ -751,7 +753,7 @@ export function PedidoForm({
                   </Label>
                   <Input
                     id="fechaEntrega"
-                    type="datetime-local"
+                    type="date"
                     {...register('fechaEntregaEstimada', {
                       required: 'La fecha de entrega es requerida',
                     })}

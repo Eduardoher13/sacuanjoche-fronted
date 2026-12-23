@@ -7,7 +7,7 @@ export interface Cliente {
   primerApellido: string;
   segundoApellido?: string | null;
   nombreEmpresa?: string | null;
-  telefono: string;
+  telefono: string | null;
   estado: ClienteEstado; // El campo del backend es 'estado'
   fechaCreacion: Date | string;
 }
@@ -18,7 +18,7 @@ export interface CreateClienteDto {
   primerApellido: string;
   segundoApellido?: string;
   nombreEmpresa?: string;
-  telefono: string;
+  telefono?: string | null;
   estado: ClienteEstado; // Requerido, siempre 'activo' para registro
 }
 
@@ -28,7 +28,7 @@ export interface UpdateClienteDto {
   primerApellido?: string;
   segundoApellido?: string;
   nombreEmpresa?: string;
-  telefono?: string;
+  telefono?: string | null;
   estado?: ClienteEstado;
 }
 

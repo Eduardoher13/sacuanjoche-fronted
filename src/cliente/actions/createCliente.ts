@@ -5,7 +5,7 @@ export const createCliente = async (
   clienteData: CreateClienteDto
 ): Promise<Cliente> => {
   try {
-    const telefonoNormalizado = (clienteData.telefono || '').replace(/\D/g, '');
+    const telefonoNormalizado = clienteData.telefono?.replace(/\D/g, '') || null;
 
     // Enviar campos del cliente según contrato del backend
     const payload = {
