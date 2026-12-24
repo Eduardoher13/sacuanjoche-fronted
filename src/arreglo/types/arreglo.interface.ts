@@ -37,6 +37,7 @@ export interface Arreglo {
   url?: string;
   precioUnitario: string | number;
   estado: ArregloEstado;
+  esEspecial?: boolean;
   fechaCreacion?: Date | string;
   formaArreglo?: FormaArreglo;
   media?: Media[];
@@ -46,6 +47,15 @@ export interface CreateArregloDto {
   idFormaArreglo: number;
   nombre: string;
   descripcion: string;
+  precioUnitario: number;
+  estado?: ArregloEstado;
+}
+
+export interface CreateArregloEspecialDto {
+  idFormaArreglo: number;
+  nombre: string;
+  descripcion?: string;
+  url?: string;
   precioUnitario: number;
   estado?: ArregloEstado;
 }
@@ -88,6 +98,7 @@ export interface ArregloResponse {
   url?: string;
   precioUnitario: string | number;
   estado: ArregloEstado;
+  esEspecial?: boolean;
   fechaCreacion: string | Date;
   formaArreglo?: FormaArreglo;
   media?: ArregloMediaResponse[];

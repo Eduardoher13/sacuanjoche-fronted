@@ -19,19 +19,34 @@ import type {
   CreateArregloDto,
   UpdateArregloDto,
 } from '../types/arreglo.interface';
-import { createArreglo, updateArreglo, getArregloMedia } from '../actions';
+import {
+  createArreglo,
+  createArregloEspecial,
+  updateArreglo,
+  getArregloMedia,
+} from '../actions';
 import { deleteArregloMedia } from '../actions/arregloMedia';
 import supabase from '@/shared/utils/supabase';
 import { ArregloForm } from '../components/ArregloForm';
-import type { ArregloAssociationsPayload } from '../types/arreglo-insumos.interface';
+import type { ArregloFormSubmission } from '../components/ArregloForm';
 import { saveArregloInsumos } from '../actions';
 import { ArregloDetailsModal } from '../components/ArregloDetailsModal';
 import { MdAdd, MdSearch } from 'react-icons/md';
 import { useDebounce } from '@/shared/hooks/useDebounce';
 import { PaginationControls } from '@/shared/components/Custom/PaginationControls';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/shared/components/ui/select';
 
 const ArreglosPage = () => {
   const location = useLocation();
+  const [tipoArreglo, setTipoArreglo] = useState<'normal' | 'especial'>(
+    'normal'
+  );
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [selectedArreglo, setSelectedArreglo] = useState<Arreglo | null>(null);
@@ -57,6 +72,7 @@ const ArreglosPage = () => {
     offset: pagination.offset,
     q: pagination.searchQuery || undefined,
     estado: 'activo',
+    tipo: tipoArreglo,
   });
 
   // Recalcular paginación con totalItems real
@@ -99,6 +115,22 @@ const ArreglosPage = () => {
         description: cleanErrorMessage(error),
         duration: 5000,
       });
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({
+        queryKey: ['arreglos'],
+        refetchType: 'active',
+      });
+    },
+  });
+
+  const createArregloEspecialMutation = useMutation({
+    mutationFn: createArregloEspecial,
+    onSuccess: () => {
+      toast.success('Arreglo especial creado exitosamente');
+      setIsFormOpen(false);
+      setEditingArreglo(null);
+      setTipoArreglo('especial');
     },
     onSettled: () => {
       queryClient.invalidateQueries({
@@ -247,11 +279,14 @@ const ArreglosPage = () => {
     setIsDetailsOpen(true);
   }, []);
 
-  const handleSubmit = async (
-    data: CreateArregloDto | UpdateArregloDto,
-    associations: ArregloAssociationsPayload
-  ) => {
+  const handleSubmit = async (submission: ArregloFormSubmission) => {
     try {
+      if (submission.tipo === 'especial') {
+        await createArregloEspecialMutation.mutateAsync(submission.data);
+        return;
+      }
+
+      const { data, associations } = submission;
       if (editingArreglo) {
         // Update básico del arreglo
         await updateArregloMutation.mutateAsync({
@@ -320,14 +355,16 @@ const ArreglosPage = () => {
               Gestiona el catálogo y existencias de tus arreglos
             </p>
           </div>
-          <Button
-            onClick={handleCreate}
-            className="gap-2 h-11 sm:h-12 px-4 sm:px-6 text-sm sm:text-base font-semibold whitespace-nowrap shrink-0 bg-[#50C878] hover:bg-[#63d68b] text-white shadow-md shadow-[#50C878]/30 transition-colors duration-150 font-sans rounded-lg"
-          >
-            <MdAdd className="h-5 w-5" />
-            <span className="hidden sm:inline">Nuevo Arreglo</span>
-            <span className="sm:hidden">Nuevo</span>
-          </Button>
+          {tipoArreglo === 'normal' && (
+            <Button
+              onClick={handleCreate}
+              className="gap-2 h-11 sm:h-12 px-4 sm:px-6 text-sm sm:text-base font-semibold whitespace-nowrap shrink-0 bg-[#50C878] hover:bg-[#63d68b] text-white shadow-md shadow-[#50C878]/30 transition-colors duration-150 font-sans rounded-lg"
+            >
+              <MdAdd className="h-5 w-5" />
+              <span className="hidden sm:inline">Nuevo Arreglo</span>
+              <span className="sm:hidden">Nuevo</span>
+            </Button>
+          )}
         </div>
 
         {/* Card con la tabla */}
@@ -338,6 +375,30 @@ const ArreglosPage = () => {
             </CardTitle>
           </CardHeader>
           <CardContent className="px-4 sm:px-6 md:px-8 pb-6 sm:pb-8 pt-6">
+            <div className="mb-5 max-w-xs">
+              <label
+                htmlFor="tipo-arreglo"
+                className="mb-2 block text-sm font-medium text-gray-700"
+              >
+                Tipo de arreglo
+              </label>
+              <Select
+                value={tipoArreglo}
+                onValueChange={(value: 'normal' | 'especial') => {
+                  setTipoArreglo(value);
+                  finalPagination.setPage(1);
+                }}
+              >
+                <SelectTrigger id="tipo-arreglo">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="normal">Normales</SelectItem>
+                  <SelectItem value="especial">Especiales</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
             {/* Barra de búsqueda */}
             <div className="mb-6">
               <div className="relative">
@@ -357,8 +418,8 @@ const ArreglosPage = () => {
             <CardsView
               items={cardData}
               onView={handleViewDetails}
-              onEdit={handleEdit}
-              onDelete={handleDelete}
+              onEdit={tipoArreglo === 'normal' ? handleEdit : undefined}
+              onDelete={tipoArreglo === 'normal' ? handleDelete : undefined}
               isLoading={isLoading}
               isError={isError}
             />
@@ -385,7 +446,9 @@ const ArreglosPage = () => {
         arreglo={editingArreglo}
         onSubmit={handleSubmit}
         isLoading={
-          createArregloMutation.isPending || updateArregloMutation.isPending
+          createArregloMutation.isPending ||
+          createArregloEspecialMutation.isPending ||
+          updateArregloMutation.isPending
         }
       />
 

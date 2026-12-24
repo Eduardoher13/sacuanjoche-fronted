@@ -14,6 +14,13 @@ import {
 import { Button } from '@/shared/components/ui/button';
 import { Input } from '@/shared/components/ui/input';
 import { Label } from '@/shared/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/shared/components/ui/select';
 import { useArreglo } from '@/arreglo/hook/useArreglo';
 import {
   MapboxAddressSearch,
@@ -360,6 +367,9 @@ function PedidoFormPageDialog({
 
   // Estado de búsqueda de arreglos (optimizado)
   const [searchArreglo, setSearchArreglo] = useState('');
+  const [tipoArreglo, setTipoArreglo] = useState<'normal' | 'especial'>(
+    'normal',
+  );
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 3; // Mostrar solo 3 arreglos por página
   const debouncedSearch = useDebounce(searchArreglo, 300);
@@ -371,6 +381,7 @@ function PedidoFormPageDialog({
     limit: 100, // Obtener más para poder paginar
     q: debouncedSearch || undefined,
     estado: 'activo', // El hook filtra por estado en el frontend usando ArregloEstado
+    tipo: tipoArreglo,
   });
 
   // Paginación de arreglos - asegurar que siempre muestre exactamente itemsPerPage o menos
@@ -728,6 +739,25 @@ function PedidoFormPageDialog({
                     en el carrito
                   </Badge>
                 )}
+              </div>
+
+              <div className="mb-4 max-w-xs">
+                <Label htmlFor="tipo-arreglo-pedido">Tipo de arreglo</Label>
+                <Select
+                  value={tipoArreglo}
+                  onValueChange={(value: 'normal' | 'especial') => {
+                    setTipoArreglo(value);
+                    setCurrentPage(1);
+                  }}
+                >
+                  <SelectTrigger id="tipo-arreglo-pedido" className="mt-2">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="normal">Normales</SelectItem>
+                    <SelectItem value="especial">Especiales</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
               {/* Buscador de arreglos */}

@@ -1,5 +1,7 @@
 export { createArreglo } from './createArreglo';
+export { createArregloEspecial } from './createArregloEspecial';
 export { getArreglos } from './getArreglos';
+export { getArreglosEspeciales } from './getArreglosEspeciales';
 export { getArregloById } from './getArregloById';
 export { updateArreglo } from './updateArreglo';
 export { createAccesorioArreglo, createAccesoriosArregloMany } from './createAccesorioArreglo';

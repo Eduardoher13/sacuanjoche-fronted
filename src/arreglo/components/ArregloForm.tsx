@@ -19,6 +19,7 @@ import { useFormaArreglo } from '@/catalogo/hooks/useFormaArreglo';
 import type {
   Arreglo,
   CreateArregloDto,
+  CreateArregloEspecialDto,
   UpdateArregloDto,
 } from '../types/arreglo.interface';
 import { MdSave, MdImage, MdClose, MdStar, MdStarBorder, MdInfo } from 'react-icons/md';
@@ -37,17 +38,27 @@ interface ArregloFormProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   arreglo?: Arreglo | null;
-  onSubmit: (
-    data: CreateArregloDto | UpdateArregloDto,
-    associations: ArregloAssociationsPayload
-  ) => void;
+  onSubmit: (submission: ArregloFormSubmission) => void;
   isLoading?: boolean;
 }
+
+export type ArregloFormSubmission =
+  | {
+      tipo: 'normal';
+      data: CreateArregloDto | UpdateArregloDto;
+      associations: ArregloAssociationsPayload;
+    }
+  | {
+      tipo: 'especial';
+      data: CreateArregloEspecialDto;
+      associations: ArregloAssociationsPayload;
+    };
 
 interface FormValues {
   idFormaArreglo: number;
   nombre: string;
   descripcion: string;
+  url: string;
   precioUnitario: number;
 }
 
@@ -65,18 +76,21 @@ export function ArregloForm({
     reset,
     watch,
     setValue,
+    clearErrors,
     formState: { errors },
   } = useForm<FormValues>({
     defaultValues: {
       idFormaArreglo: 0,
       nombre: '',
       descripcion: '',
+      url: '',
       precioUnitario: 0,
     },
     mode: 'onChange',
   });
 
   const formValues = watch();
+  const [esEspecial, setEsEspecial] = useState(false);
   const [precioInput, setPrecioInput] = useState('');
   const [florCantidadInput, setFlorCantidadInput] = useState<string>('');
   const [accesorioCantidadInput, setAccesorioCantidadInput] = useState<string>('');
@@ -215,8 +229,10 @@ export function ArregloForm({
         idFormaArreglo: arreglo.idFormaArreglo,
         nombre: arreglo.nombre,
         descripcion: arreglo.descripcion,
+        url: arreglo.url || '',
         precioUnitario: precio,
       });
+      setEsEspecial(false);
       setPrecioInput(precio.toString());
 
       // Convertir imágenes del arreglo (función única, sin duplicación)
@@ -231,8 +247,10 @@ export function ArregloForm({
         idFormaArreglo: 0,
         nombre: '',
         descripcion: '',
+        url: '',
         precioUnitario: 0,
       });
+      setEsEspecial(false);
       setPrecioInput('');
       setImages([]);
       resetAssociations();
@@ -254,45 +272,84 @@ export function ArregloForm({
     }
 
     // Validar descripción
-    const descripcionError = validateDescripcion(data.descripcion, 500);
+    const descripcionError =
+      !esEspecial || data.descripcion.trim()
+        ? validateDescripcion(data.descripcion, 500)
+        : null;
     if (descripcionError) {
       toast.error(descripcionError);
       return;
     }
 
     // Validar precio
-    const precioError = validatePrecioArreglo(data.precioUnitario);
+    const precioError = esEspecial
+      ? Number.isFinite(data.precioUnitario) && data.precioUnitario > 0
+        ? null
+        : 'Ingresa un precio unitario mayor que cero'
+      : validatePrecioArreglo(data.precioUnitario);
     if (precioError) {
       toast.error(precioError);
       return;
     }
 
-    if (associations.flores.list.length === 0) {
+    if (!esEspecial && associations.flores.list.length === 0) {
       toast.error('Agrega al menos una flor al arreglo');
       return;
     }
 
-    // Validar cantidad total de flores (1-50)
-    const errorFlores = validateCantidadTotalFlores(associations.flores.list);
-    if (errorFlores) {
-      toast.error(errorFlores);
+    if (!esEspecial) {
+      const errorFlores = validateCantidadTotalFlores(associations.flores.list);
+      if (errorFlores) {
+        toast.error(errorFlores);
+        return;
+      }
+
+      const errorAccesorios = validateCantidadTotalAccesorios(
+        associations.accesorios.list
+      );
+      if (errorAccesorios) {
+        toast.error(errorAccesorios);
+        return;
+      }
+    }
+
+    if (esEspecial && data.url.trim()) {
+      try {
+        new URL(data.url.trim());
+      } catch {
+        toast.error('Ingresa una URL válida para la imagen');
+        return;
+      }
+    }
+
+    if (esEspecial) {
+      const specialData: CreateArregloEspecialDto = {
+          idFormaArreglo: data.idFormaArreglo,
+          nombre: data.nombre.trim(),
+          ...(data.descripcion.trim() && {
+            descripcion: data.descripcion.trim(),
+          }),
+          ...(data.url.trim() && { url: data.url.trim() }),
+          precioUnitario: data.precioUnitario,
+          estado: 'activo',
+      };
+      onSubmit({
+        tipo: 'especial',
+        data: specialData,
+        associations: { accesorios: [], flores: [] },
+      });
       return;
     }
 
-    // Validar cantidad total de accesorios (1-15)
-    const errorAccesorios = validateCantidadTotalAccesorios(
-      associations.accesorios.list
-    );
-    if (errorAccesorios) {
-      toast.error(errorAccesorios);
-      return;
-    }
-
+    const normalData = {
+      idFormaArreglo: data.idFormaArreglo,
+      nombre: data.nombre,
+      descripcion: data.descripcion,
+      precioUnitario: data.precioUnitario,
+    };
     const dataToSubmit: CreateArregloDto | UpdateArregloDto = arreglo
-      ? data
-      : { ...data, estado: 'activo' as 'activo' };
-
-    // Preparar asociaciones
+      ? normalData
+      : { ...normalData, estado: 'activo' };
     const associationsPayload: ArregloAssociationsPayload = {
       accesorios: associations.accesorios.list.map(
         ({ idAccesorio, cantidad }) => ({
@@ -305,9 +362,11 @@ export function ArregloForm({
         cantidad: cantidad > 0 ? cantidad : 1,
       })),
     };
-
-    // Enviar datos (solo el arreglo, sin imágenes)
-    onSubmit(dataToSubmit, associationsPayload);
+    onSubmit({
+      tipo: 'normal',
+      data: dataToSubmit,
+      associations: associationsPayload,
+    });
   };
 
   return (
@@ -323,10 +382,38 @@ export function ArregloForm({
           <DialogDescription className="text-gray-600 mt-2">
             {arreglo
               ? 'Modifica la información del arreglo'
-              : 'Completa los datos para crear un nuevo arreglo'}
+              : esEspecial
+                ? 'Completa los datos del arreglo especial'
+                : 'Completa los datos para crear un nuevo arreglo'}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit(onSubmitForm)} className="space-y-6 py-4">
+          {!arreglo && (
+            <label className="flex items-start gap-3 rounded-xl border-2 border-gray-200 bg-gray-50 p-4">
+              <input
+                type="checkbox"
+                checked={esEspecial}
+                onChange={(event) => {
+                  const checked = event.target.checked;
+                  setEsEspecial(checked);
+                  clearErrors('descripcion');
+                  clearErrors('nombre');
+                  clearErrors('url');
+                  if (!checked) setValue('url', '');
+                }}
+                className="mt-1 h-4 w-4 accent-[#50C878]"
+              />
+              <span>
+                <span className="block font-semibold text-gray-900">
+                  Crear como arreglo especial
+                </span>
+                <span className="mt-1 block text-sm text-gray-600">
+                  No requiere seleccionar flores ni accesorios.
+                </span>
+              </span>
+            </label>
+          )}
+
           {/* Información Básica */}
           <div className="space-y-4 p-6 bg-linear-to-br from-white to-gray-50/50 rounded-xl border-2 border-gray-200 shadow-sm">
             <h3 className="text-base font-bold text-gray-900 tracking-wide flex items-center gap-2">
@@ -367,9 +454,10 @@ export function ArregloForm({
                   htmlFor="precioUnitario"
                   className="text-sm font-semibold text-gray-700"
                 >
-                  Precio Unitario * (C$150 - C$15,000)
+                  Precio Unitario *
+                  {!esEspecial && ' (C$150 - C$15,000)'}
                 </Label>
-                {arreglo && precioSugerido && (
+                {!esEspecial && arreglo && precioSugerido && (
                   <div className="flex items-center gap-2 p-2 bg-blue-50 border border-blue-200 rounded-lg mb-2">
                     <MdInfo className="w-4 h-4 text-blue-600 shrink-0" />
                     <div className="flex-1">
@@ -409,10 +497,14 @@ export function ArregloForm({
                       }
                     }
                   }}
-                  placeholder="150.00"
+                  placeholder={esEspecial ? '0.00' : '150.00'}
                   className="bg-white border-gray-300 text-gray-900 focus:border-[#50C878] focus:ring-[#50C878]/40"
                 />
-                <p className="text-xs text-gray-500">Precio en córdobas (C$150 - C$15,000)</p>
+                <p className="text-xs text-gray-500">
+                  {esEspecial
+                    ? 'Precio en córdobas'
+                    : 'Precio en córdobas (C$150 - C$15,000)'}
+                </p>
                 {errors.precioUnitario && (
                   <p className="text-sm text-red-500 mt-1">
                     {errors.precioUnitario.message}
@@ -433,12 +525,16 @@ export function ArregloForm({
                 {...register('nombre', {
                   required: 'El nombre es requerido',
                   minLength: {
-                    value: 2,
-                    message: 'El nombre debe tener al menos 2 caracteres',
+                    value: esEspecial ? 1 : 2,
+                    message: esEspecial
+                      ? 'El nombre es requerido'
+                      : 'El nombre debe tener al menos 2 caracteres',
                   },
                   maxLength: {
-                    value: 100,
-                    message: 'El nombre debe tener máximo 100 caracteres',
+                    value: esEspecial ? 200 : 100,
+                    message: esEspecial
+                      ? 'El nombre debe tener máximo 200 caracteres'
+                      : 'El nombre debe tener máximo 100 caracteres',
                   },
                 })}
                 placeholder="Ramo de Rosas Rojas"
@@ -456,17 +552,18 @@ export function ArregloForm({
                 htmlFor="descripcion"
                 className="text-sm font-semibold text-gray-700"
               >
-                Descripción * (máximo 500 caracteres)
+                Descripción {esEspecial ? '(opcional)' : '*'} (máximo 500 caracteres)
               </Label>
               <textarea
                 id="descripcion"
                 {...register('descripcion', {
-                  required: 'La descripción es requerida',
+                  required: esEspecial ? false : 'La descripción es requerida',
                   maxLength: {
                     value: 500,
                     message: 'La descripción debe tener máximo 500 caracteres',
                   },
                   validate: (value) => {
+                    if (esEspecial && !value.trim()) return true;
                     const error = validateDescripcion(value, 500);
                     return error || true;
                   },
@@ -486,21 +583,55 @@ export function ArregloForm({
                 )}
               </div>
             </div>
-          </div>
-          {/* Indicador visual del total de flores (no se envía al backend) */}
-          {associations.flores.list.length > 0 && (
-            <div className="space-y-1">
-              <Label className="text-sm font-semibold text-gray-700">
-                Total de Flores seleccionadas
-              </Label>
-              <div className="px-3 py-2 rounded-lg border-2 border-[#50C878]/30 bg-[#50C878]/5 text-sm font-semibold text-[#16804a]">
-                {totalFlores} flor{totalFlores === 1 ? '' : 'es'}
+            {esEspecial && (
+              <div className="space-y-2">
+                <Label
+                  htmlFor="url-especial"
+                  className="text-sm font-semibold text-gray-700"
+                >
+                  URL de imagen (opcional)
+                </Label>
+                <Input
+                  id="url-especial"
+                  type="url"
+                  {...register('url', {
+                    validate: (value) => {
+                      if (!value.trim()) return true;
+                      try {
+                        new URL(value.trim());
+                        return true;
+                      } catch {
+                        return 'Ingresa una URL válida';
+                      }
+                    },
+                  })}
+                  placeholder="https://ejemplo.com/imagen.jpg"
+                  className="bg-white border-gray-300 text-gray-900 focus:border-[#50C878] focus:ring-[#50C878]/20"
+                />
+                {errors.url && (
+                  <p className="text-sm text-red-500 mt-1">
+                    {errors.url.message}
+                  </p>
+                )}
               </div>
-            </div>
-          )}
+            )}
+          </div>
+          {!esEspecial && (
+            <>
+              {/* Indicador visual del total de flores (no se envía al backend) */}
+              {associations.flores.list.length > 0 && (
+                <div className="space-y-1">
+                  <Label className="text-sm font-semibold text-gray-700">
+                    Total de Flores seleccionadas
+                  </Label>
+                  <div className="px-3 py-2 rounded-lg border-2 border-[#50C878]/30 bg-[#50C878]/5 text-sm font-semibold text-[#16804a]">
+                    {totalFlores} flor{totalFlores === 1 ? '' : 'es'}
+                  </div>
+                </div>
+              )}
 
-          {/* Flores del Arreglo */}
-          <div className="space-y-2">
+              {/* Flores del Arreglo */}
+              <div className="space-y-2">
             <Label className="text-sm font-semibold text-gray-700">
               Flores del Arreglo
             </Label>
@@ -630,10 +761,10 @@ export function ArregloForm({
                 })}
               </div>
             )}
-          </div>
+              </div>
 
-          {/* Accesorios del Arreglo */}
-          <div className="space-y-2">
+              {/* Accesorios del Arreglo */}
+              <div className="space-y-2">
             <Label className="text-sm font-semibold text-gray-700">
               Accesorios del Arreglo
             </Label>
@@ -760,10 +891,13 @@ export function ArregloForm({
                 })}
               </div>
             )}
-          </div>
+              </div>
+            </>
+          )}
 
           {/* Galería de Imágenes */}
-          <div className="bg-white rounded-xl shadow-lg border border-gray-200 p-6">
+          {!esEspecial && (
+            <div className="bg-white rounded-xl shadow-lg border border-gray-200 p-6">
             <div className="flex items-center justify-between mb-6">
               <h2 className="text-xl font-semibold text-gray-800 flex items-center gap-2">
                 <MdImage className="h-5 w-5 text-[#50C878]" />
@@ -968,25 +1102,18 @@ export function ArregloForm({
                 </p>
               </div>
             )}
-          </div>
+            </div>
+          )}
 
           <DialogFooter className="gap-3 pt-4 flex-col sm:flex-row">
-            <div className="flex gap-2 w-full sm:w-auto">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => onOpenChange(false)}
-                className="border-gray-300 text-gray-700 hover:bg-gray-100 flex-1 sm:flex-initial"
-              >
-                Cancelar
-              </Button>
+            {!esEspecial && (
               <Button
                 type="button"
                 onClick={saveImages}
                 disabled={
                   !arreglo?.idArreglo || imagesState.uploading || isLoading
                 }
-                className="bg-blue-600 hover:bg-blue-700 text-white shadow-md gap-2 flex-1 sm:flex-initial"
+                className="bg-blue-600 hover:bg-blue-700 text-white shadow-md gap-2"
                 title={
                   !arreglo?.idArreglo
                     ? 'Primero debes guardar el arreglo'
@@ -998,7 +1125,15 @@ export function ArregloForm({
                   ? 'Guardando imágenes...'
                   : 'Guardar Imágenes'}
               </Button>
-            </div>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+              className="border-gray-300 text-gray-700 hover:bg-gray-100"
+            >
+              Cancelar
+            </Button>
             <Button
               type="submit"
               disabled={isLoading || imagesState.uploading}

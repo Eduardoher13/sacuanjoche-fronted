@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTablePagination } from '@/shared/hooks/useTablePagination';
 import { DataTable } from '@/shared/components/Custom/DataTable';
 import type { Column } from '@/shared/components/Custom/DataTable';
@@ -18,10 +18,18 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/shared/components/ui/dropdown-menu';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/shared/components/ui/select';
 import { usePedido } from '../hook/usePedido';
 import type { Pedido } from '../types/pedido.interface';
 import { PedidoDetailsModal } from '../components/PedidoDetailsModal';
-import { deletePedido, getOrdenTrabajoPdf } from '../actions';
+import { deletePedido, getOrdenTrabajoPdf, getPedidoById } from '../actions';
+import { getArreglosEspeciales } from '@/arreglo/actions/getArreglosEspeciales';
 import { toast } from 'sonner';
 import { cleanErrorMessage } from '@/shared/utils/toastHelpers';
 import { MdReceipt, MdAdd, MdEdit, MdVisibility, MdMoreVert, MdDescription, MdWarningAmber } from 'react-icons/md';
@@ -115,6 +123,9 @@ const columns: Column[] = [
 ];
 
 const Pedidos = () => {
+  const [tipoPedido, setTipoPedido] = useState<
+    'todos' | 'normal' | 'especial'
+  >('todos');
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [selectedPedidoId, setSelectedPedidoId] = useState<number | null>(null);
   const [downloadingPdf, setDownloadingPdf] = useState<number | null>(null);
@@ -126,13 +137,91 @@ const Pedidos = () => {
   const pagination = useTablePagination(0);
 
   // Obtener pedidos con paginación usando valores del hook
-  const { pedidos, totalItems, isLoading, isError } = usePedido({
+  const {
+    pedidos,
+    totalItems: totalPedidos,
+    isLoading: isLoadingPedidos,
+    isError: isErrorPedidos,
+  } = usePedido({
     usePagination: true,
-    limit: pagination.limit,
-    offset: pagination.offset,
+    limit: tipoPedido === 'todos' ? pagination.limit : 10000,
+    offset: tipoPedido === 'todos' ? pagination.offset : 0,
     q: pagination.searchQuery || undefined,
   });
 
+  const pedidosSinDetalles = useMemo(
+    () =>
+      tipoPedido === 'todos'
+        ? []
+        : pedidos
+            .filter((pedido) => !Array.isArray(pedido.detalles))
+            .map((pedido) => pedido.idPedido),
+    [pedidos, tipoPedido],
+  );
+
+  const detallesQuery = useQuery({
+    queryKey: ['pedido-filter-details', pedidosSinDetalles],
+    queryFn: async () => {
+      const pedidosConDetalles: Array<
+        readonly [number, NonNullable<Pedido['detalles']>]
+      > = [];
+      for (let index = 0; index < pedidosSinDetalles.length; index += 8) {
+        const batch = pedidosSinDetalles.slice(index, index + 8);
+        const batchDetails = await Promise.all(
+          batch.map(async (idPedido) => {
+            const pedido = await getPedidoById(idPedido);
+            return [idPedido, pedido.detalles ?? []] as const;
+          }),
+        );
+        pedidosConDetalles.push(...batchDetails);
+      }
+      return Object.fromEntries(pedidosConDetalles);
+    },
+    enabled: tipoPedido !== 'todos' && pedidosSinDetalles.length > 0,
+    staleTime: 1000 * 60 * 5,
+  });
+
+  const arreglosEspecialesQuery = useQuery({
+    queryKey: ['arreglos', 'especiales', 'pedido-filter'],
+    queryFn: () => getArreglosEspeciales({ limit: 10000, offset: 0 }),
+    enabled: tipoPedido !== 'todos',
+    staleTime: 1000 * 60 * 5,
+  });
+
+  const pedidosFiltrados = useMemo(() => {
+    if (tipoPedido === 'todos') return pedidos;
+
+    const idsEspeciales = new Set(
+      arreglosEspecialesQuery.data?.map((arreglo) => arreglo.idArreglo) ?? [],
+    );
+
+    return pedidos.filter((pedido) => {
+      const detalles =
+        pedido.detalles ??
+        detallesQuery.data?.[pedido.idPedido] ??
+        [];
+      const tieneEspecial = detalles.some((detalle) =>
+        idsEspeciales.has(detalle.idArreglo),
+      );
+      return tipoPedido === 'especial' ? tieneEspecial : !tieneEspecial;
+    });
+  }, [
+    arreglosEspecialesQuery.data,
+    detallesQuery.data,
+    pedidos,
+    tipoPedido,
+  ]);
+
+  const totalItems =
+    tipoPedido === 'todos' ? totalPedidos : pedidosFiltrados.length;
+  const isLoading =
+    isLoadingPedidos ||
+    (tipoPedido !== 'todos' &&
+      (detallesQuery.isLoading || arreglosEspecialesQuery.isLoading));
+  const isError =
+    isErrorPedidos ||
+    (tipoPedido !== 'todos' &&
+      (detallesQuery.isError || arreglosEspecialesQuery.isError));
 
   // Recalcular paginación con totalItems real
   const finalPagination = useTablePagination(totalItems);
@@ -228,11 +317,23 @@ const Pedidos = () => {
   // Memoizar datos de tabla para evitar recálculos innecesarios
   const tableData = useMemo(
     () =>
-      pedidos.map((pedido) => ({
+      (tipoPedido === 'todos'
+        ? pedidos
+        : pedidosFiltrados.slice(
+            finalPagination.offset,
+            finalPagination.offset + finalPagination.limit,
+          )
+      ).map((pedido) => ({
         ...pedido,
         id: pedido.idPedido,
       })),
-    [pedidos]
+    [
+      finalPagination.limit,
+      finalPagination.offset,
+      pedidos,
+      pedidosFiltrados,
+      tipoPedido,
+    ]
   );
 
 
@@ -275,6 +376,31 @@ const Pedidos = () => {
           </CardTitle>
         </CardHeader>
         <CardContent className="px-4 sm:px-6 md:px-8 pb-6 sm:pb-8 pt-6">
+          <div className="mb-5 max-w-xs">
+            <label
+              htmlFor="tipo-pedido"
+              className="mb-2 block text-sm font-medium text-gray-700"
+            >
+              Mostrar pedidos
+            </label>
+            <Select
+              value={tipoPedido}
+              onValueChange={(value: 'todos' | 'normal' | 'especial') => {
+                setTipoPedido(value);
+                finalPagination.setPage(1);
+              }}
+            >
+              <SelectTrigger id="tipo-pedido">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">Todos los pedidos</SelectItem>
+                <SelectItem value="normal">Sin arreglos especiales</SelectItem>
+                <SelectItem value="especial">Con arreglos especiales</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
           <DataTable
             columns={columns}
             data={tableData}

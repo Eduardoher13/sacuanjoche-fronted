@@ -78,6 +78,7 @@ export interface DetallePedido {
     url?: string;
     precioUnitario: number | string;
     estado?: ArregloEstado;
+    esEspecial?: boolean;
     fechaCreacion?: string | Date;
   };
 }
